@@ -4,6 +4,7 @@
 #include "thirdparty\json_spt_include.hpp"
 #include "ent_list.hpp"
 #include "ent_utils.hpp"
+#include "ent_props.hpp"
 #include "interfaces.hpp"
 #include "tracing.hpp"
 #include "playerio.hpp"
@@ -140,6 +141,24 @@ void BobFeature::SendState()
 		if (p.isOpen) // where walking into it comes out
 			portal["exit"] = {p.linkedPos.x, p.linkedPos.y, p.linkedPos.z};
 		msg["portals"].push_back(portal);
+	}
+	static utils::CachedField<int, "CBaseEntity", "m_iHealth", true> fHealth;
+	auto serverPlayer = utils::spt_serverEntList.GetPlayer();
+	msg["health"] = serverPlayer ? fHealth.GetValueOrDefault(serverPlayer, 100) : 100;
+
+	// every object near the player, so Python can pick what matters without a new build
+	msg["ents"] = nlohmann::json::array();
+	for (auto ent : utils::spt_clientEntList.GetEntList())
+	{
+		const char* name = utils::SptEntListClient::NetworkClassName(ent);
+		int index = ent->GetRefEHandle().GetEntryIndex();
+		if (!name || index <= 1 || ent->IsDormant())
+			continue;
+		Vector mins, maxs;
+		ent->GetRenderBoundsWorldspace(mins, maxs);
+		Vector c = (mins + maxs) * 0.5f;
+		if (c.DistTo(pos) < 1500)
+			msg["ents"].push_back({index, name, c.x, c.y, c.z});
 	}
 	ipc::Send(msg);
 }
