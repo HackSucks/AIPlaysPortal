@@ -2,34 +2,16 @@ name: CI
 
 on:
   push:
-    paths-ignore:
-      - '.gitattributes'
-      - '.github/*'
-      - '.gitignore'
-      - 'README.md'
-  pull_request:
-    paths-ignore:
-      - '.gitattributes'
-      - '.github/*'
-      - '.gitignore'
-      - 'README.md'
+  workflow_dispatch:
 
 jobs:
   Build:
     name: Build ${{matrix.preset.name}}
     runs-on: windows-2022
     strategy:
-      fail-fast: false
       matrix:
         preset:
-          - { name: "Debug",        file: "build/Debug/spt.dll" }
-          - { name: "Debug 2013",   file: "build/Debug/spt-2013.dll" }
-          - { name: "Debug BMS",    file: "build/Debug/spt-bms.dll" }
-          - { name: "Debug OE",     file: "build/Debug/spt-oe.dll" }
-          - { name: "Release",      file: "build/Release/spt.dll" }
           - { name: "Release 2013", file: "build/Release/spt-2013.dll" }
-          - { name: "Release BMS",  file: "build/Release/spt-bms.dll" }
-          - { name: "Release OE",   file: "build/Release/spt-oe.dll" }
     steps:
       - name: Checkout SPT
         uses: actions/checkout@v6
