@@ -84,13 +84,20 @@ void BobFeature::OnRestore(void* thisptr)
 
 void BobFeature::OnTick(bool simulating)
 {
+	if (!ipc::IsActive())
+		lockstep = false; // so a new connection's "reset" gets through
 	if (!simulating || loading || !ipc::IsActive())
 		return;
 	if (ticks++ % TICKS_PER_STEP != 0)
 		return;
 	SendState();
-	if (lockstep && !ipc::Block("act", 60000))
-		lockstep = false;
+	// keep waiting while Python is connected: a slow load or save in another game
+	// must not switch lockstep off, because "act" is only read while waiting for it
+	while (lockstep && !ipc::Block("act", 60000))
+	{
+		if (!ipc::IsActive())
+			lockstep = false;
+	}
 }
 
 void BobFeature::SendState()
