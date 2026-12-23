@@ -61,6 +61,7 @@ set(SPT_SOURCES
 	spt/features/aim.cpp
 	spt/features/autocomplete.cpp
 	spt/features/autojump.cpp
+	spt/features/bob.cpp
 	spt/features/boog.cpp
 	spt/features/camera.cpp
 	spt/features/collision_group.cpp
