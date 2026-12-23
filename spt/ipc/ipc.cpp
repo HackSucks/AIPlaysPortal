@@ -145,7 +145,7 @@ bool ipc::IPCServer::BlockForMessages(const std::string& type, int timeoutMsec)
 		auto end = std::chrono::steady_clock::now();
 		ReadMessages();
 
-		while (vec.empty() && msecElapsed < timeoutMsec)
+		while (vec.empty() && msecElapsed < timeoutMsec && clientSocket != SOCKET_ERROR)
 		{
 			std::this_thread::sleep_for(std::chrono::milliseconds(1));
 			end = std::chrono::steady_clock::now();

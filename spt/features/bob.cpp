@@ -1,51 +1,118 @@
 #include "stdafx.hpp"
 #include "..\feature.hpp"
+#include "..\sptlib-wrapper.hpp"
 #include "thirdparty\json_spt_include.hpp"
+#include "ent_list.hpp"
 #include "ent_utils.hpp"
 #include "playerio.hpp"
 #include "signals.hpp"
+
+#include <cstring>
+#include <string>
 
 // defined in ipc-spt.cpp
 namespace ipc
 {
 	bool IsActive();
 	void Send(const nlohmann::json& msg);
+	void Register(const char* type, void (*callback)(const nlohmann::json&), bool blocking);
+	bool Block(const char* type, int timeoutMsec);
 } // namespace ipc
 
-// Streams player state to the IPC client once per simulated tick
+// Every TICKS_PER_STEP ticks: send state and, in lockstep, freeze until Python answers
 class BobFeature : public FeatureWrapper<BobFeature>
 {
+public:
+	void Handle(const nlohmann::json& msg);
+
 protected:
 	virtual void LoadFeature() override;
 
 private:
+	static const int TICKS_PER_STEP = 4;
 	void OnTick(bool simulating);
-	int tick = 0;
+	void OnRestore(void* thisptr);
+	void SendState();
+
+	bool lockstep = false;
+	bool loading = false;
+	int ticks = 0;
+	int resetId = 0;
 };
 
 static BobFeature spt_bob;
 
+static void BobMessage(const nlohmann::json& msg)
+{
+	spt_bob.Handle(msg);
+}
+
 void BobFeature::LoadFeature()
 {
-	if (TickSignal.Works)
-		TickSignal.Connect(this, &BobFeature::OnTick);
+	if (!TickSignal.Works || !FinishRestoreSignal.Works)
+		return;
+	TickSignal.Connect(this, &BobFeature::OnTick);
+	FinishRestoreSignal.Connect(this, &BobFeature::OnRestore);
+	ipc::Register("reset", BobMessage, false);
+	ipc::Register("act", BobMessage, true);
+}
+
+void BobFeature::Handle(const nlohmann::json& msg)
+{
+	if (msg.value("type", "") == "reset" || msg.value("reset", false))
+	{
+		lockstep = msg.value("lockstep", true);
+		resetId = msg.value("id", 0);
+		loading = true;
+		EngineConCmd("load bob_start");
+	}
+	else
+	{
+		std::string cmds = msg.value("cmds", "");
+		EngineConCmd(cmds.c_str());
+	}
+}
+
+void BobFeature::OnRestore(void* thisptr)
+{
+	loading = false;
+	ticks = 0;
 }
 
 void BobFeature::OnTick(bool simulating)
 {
-	if (!simulating || !ipc::IsActive())
+	if (!simulating || loading || !ipc::IsActive())
 		return;
+	if (ticks++ % TICKS_PER_STEP != 0)
+		return;
+	SendState();
+	if (lockstep && !ipc::Block("act", 60000))
+		lockstep = false;
+}
 
+void BobFeature::SendState()
+{
 	Vector pos = spt_playerio.m_vecAbsOrigin.GetValue();
 	Vector vel = spt_playerio.GetPlayerVelocity();
 	QAngle ang = utils::GetPlayerEyeAngles();
 
 	nlohmann::json msg;
 	msg["type"] = "state";
-	msg["tick"] = tick++;
+	msg["reset_id"] = resetId;
 	msg["pos"] = {pos.x, pos.y, pos.z};
 	msg["vel"] = {vel.x, vel.y, vel.z};
 	msg["ang"] = {ang.x, ang.y};
 	msg["onground"] = (spt_playerio.m_fFlags.GetValue() & 1) != 0;
+
+	// physics props (the cube, but also the radio and other clutter)
+	msg["props"] = nlohmann::json::object();
+	for (auto ent : utils::spt_clientEntList.GetEntList())
+	{
+		const char* name = utils::SptEntListClient::NetworkClassName(ent);
+		if (!name || std::strcmp(name, "CPhysicsProp") != 0)
+			continue;
+		Vector p = ent->GetAbsOrigin();
+		msg["props"][std::to_string(ent->GetRefEHandle().GetEntryIndex())] = {p.x, p.y, p.z};
+	}
 	ipc::Send(msg);
 }

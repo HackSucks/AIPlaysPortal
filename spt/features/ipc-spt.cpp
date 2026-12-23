@@ -98,6 +98,16 @@ namespace ipc
 		return ipc::Winsock_Initialized() && server.ClientConnected();
 	}
 
+	void Register(const char* type, void (*callback)(const nlohmann::json&), bool blocking)
+	{
+		server.AddCallback(type, callback, blocking);
+	}
+
+	bool Block(const char* type, int timeoutMsec)
+	{
+		return IsActive() && server.BlockForMessages(type, timeoutMsec);
+	}
+
 	void Loop()
 	{
 		if (ipc::Winsock_Initialized())
