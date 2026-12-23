@@ -4,6 +4,8 @@
 #include "thirdparty\json_spt_include.hpp"
 #include "ent_list.hpp"
 #include "ent_utils.hpp"
+#include "interfaces.hpp"
+#include "tracing.hpp"
 #include "playerio.hpp"
 #include "signals.hpp"
 
@@ -64,7 +66,8 @@ void BobFeature::Handle(const nlohmann::json& msg)
 		lockstep = msg.value("lockstep", true);
 		resetId = msg.value("id", 0);
 		loading = true;
-		EngineConCmd("load bob_start");
+		std::string load = "load " + msg.value("save", std::string("bob_start"));
+		EngineConCmd(load.c_str());
 	}
 	else
 	{
@@ -113,6 +116,23 @@ void BobFeature::SendState()
 			continue;
 		Vector p = ent->GetAbsOrigin();
 		msg["props"][std::to_string(ent->GetRefEHandle().GetEntryIndex())] = {p.x, p.y, p.z};
+	}
+	msg["map"] = interfaces::_engine_client->GetLevelName();
+	msg["gun"] = spt_tracing.ORIG_GetActiveWeapon && spt_tracing.GetActiveWeapon() != nullptr;
+
+	// open or placed portals, wherever the game or Bob put them
+	msg["portals"] = nlohmann::json::array();
+	for (const auto& p : utils::spt_clientEntList.GetPortalList())
+	{
+		if (!p.isActivated)
+			continue;
+		nlohmann::json portal;
+		portal["orange"] = p.isOrange;
+		portal["open"] = p.isOpen;
+		portal["pos"] = {p.pos.x, p.pos.y, p.pos.z};
+		if (p.isOpen) // where walking into it comes out
+			portal["exit"] = {p.linkedPos.x, p.linkedPos.y, p.linkedPos.z};
+		msg["portals"].push_back(portal);
 	}
 	ipc::Send(msg);
 }
